@@ -10,11 +10,12 @@ import android.view.View;
 /** Petites icônes dessinées au trait (Android 4.4 ne connaît pas les icônes vectorielles). */
 final class IconView extends View {
     static final int MOON = 0, SUN = 1, GEAR = 2, PLAY = 3, PAUSE = 4, NEXT = 5,
-            FOLDER = 6, BACK = 7, CHEVRON = 8, UP = 9, NOTE = 10;
+            FOLDER = 6, BACK = 7, CHEVRON = 8, UP = 9, NOTE = 10, LOGO = 11;
 
     private int type;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint second = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     IconView(Context c, int type, int color) {
         super(c);
@@ -24,7 +25,17 @@ final class IconView extends View {
         stroke.setStrokeCap(Paint.Cap.ROUND);
         stroke.setStrokeJoin(Paint.Join.ROUND);
         fill.setStyle(Paint.Style.FILL);
+        second.setStyle(Paint.Style.STROKE);
+        second.setStrokeCap(Paint.Cap.ROUND);
+        second.setStrokeJoin(Paint.Join.ROUND);
         setColor(color);
+        second.setColor(color);
+    }
+
+    /** Couleur des aiguilles du logo. */
+    void setSecondColor(int color) {
+        second.setColor(color);
+        invalidate();
     }
 
     void setColor(int color) {
@@ -108,6 +119,21 @@ final class IconView extends View {
                 p.moveTo(5, 12); p.lineTo(12, 5); p.lineTo(19, 12);
                 c.drawPath(p, stroke);
                 break;
+            case LOGO: {
+                // Logo C : croche dont la tête est une petite horloge (dessin sur 100 unités)
+                c.scale(0.24f, 0.24f);
+                stroke.setStrokeWidth(7f);
+                second.setStrokeWidth(6f);
+                c.drawCircle(38, 66, 17, stroke);
+                p.moveTo(38, 66); p.lineTo(38, 57); p.moveTo(38, 66); p.lineTo(45, 66);
+                c.drawPath(p, second);
+                Path stem = new Path();
+                stem.moveTo(55, 64); stem.lineTo(55, 16);
+                stem.cubicTo(68, 20, 75, 30, 70, 45);
+                c.drawPath(stem, stroke);
+                stroke.setStrokeWidth(2f);
+                break;
+            }
             case NOTE:
                 p.moveTo(9, 18); p.lineTo(9, 5); p.lineTo(21, 3); p.lineTo(21, 16);
                 c.drawPath(p, stroke);

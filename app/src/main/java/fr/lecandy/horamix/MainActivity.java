@@ -17,6 +17,7 @@ import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -43,6 +44,10 @@ public class MainActivity extends Activity {
     private LinearLayout timesRow, daysRow;
     private final TextView[] dayButtons = new TextView[7];
     private Bitmap shownCover;
+    private FrameLayout coverBox, overlay;
+    private ImageView bigCover;
+    private Bitmap bigShown;
+    private boolean zoomed, animating;
     private String scanning;
 
     private final Runnable tick = new Runnable() {
@@ -93,35 +98,112 @@ public class MainActivity extends Activity {
         scroll.setBackgroundColor(p.bg);
         scroll.setFillViewport(true);
         LinearLayout root = Ui.col(this);
-        root.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 20));
+        root.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 16), Ui.dp(this, 12));
         scroll.addView(root, new ScrollView.LayoutParams(MATCH, WRAP));
 
         root.addView(header());
-        root.addView(nowPlaying(), Ui.top(this, MATCH, WRAP, 16));
-        root.addView(program(), Ui.top(this, MATCH, WRAP, 18));
-        root.addView(folder(), Ui.top(this, MATCH, WRAP, 18));
-
+        root.addView(nowPlaying(), Ui.top(this, MATCH, WRAP, 14));
+        root.addView(program(), Ui.top(this, MATCH, WRAP, 16));
+        root.addView(folder(), Ui.top(this, MATCH, WRAP, 16));
         Ui.noClip(root);
-        setContentView(scroll);
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(scroll, new FrameLayout.LayoutParams(MATCH, MATCH));
+        frame.addView(buildOverlay(), new FrameLayout.LayoutParams(MATCH, MATCH));
+        setContentView(frame);
+    }
+
+    // ---------------------------------------------------------------- jaquette plein écran
+
+    private View buildOverlay() {
+        overlay = new FrameLayout(this);
+        overlay.setBackgroundColor(p.bg);
+        overlay.setVisibility(View.GONE);
+        overlay.setClickable(true);
+        overlay.setOnClickListener(v -> closeCover());
+        bigCover = new ImageView(this);
+        bigCover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        bigCover.setContentDescription("Jaquette en plein écran");
+        int w = getResources().getDisplayMetrics().widthPixels;
+        overlay.addView(bigCover, new FrameLayout.LayoutParams(w, w, Gravity.CENTER));
+        return overlay;
+    }
+
+    /** Agrandit la jaquette depuis sa vignette jusqu'au plein écran. */
+    private void openCover() {
+        PlayerService s = PlayerService.instance;
+        if (zoomed || animating || s == null || s.cover == null) return;
+        bigShown = s.cover;
+        bigCover.setImageBitmap(bigShown);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.setAlpha(0f);
+        zoomed = true;
+        animating = true;
+        overlay.post(() -> {
+            float[] t = thumbTransform();
+            bigCover.setPivotX(0);
+            bigCover.setPivotY(0);
+            bigCover.setScaleX(t[0]);
+            bigCover.setScaleY(t[0]);
+            bigCover.setTranslationX(t[1]);
+            bigCover.setTranslationY(t[2]);
+            overlay.animate().setStartDelay(0).alpha(1f).setDuration(220).start();
+            bigCover.animate().scaleX(1f).scaleY(1f).translationX(0).translationY(0)
+                    .setDuration(320).setInterpolator(new DecelerateInterpolator(1.6f))
+                    .withEndAction(() -> animating = false).start();
+        });
+    }
+
+    /** Réduit la jaquette vers sa vignette. */
+    private void closeCover() {
+        if (!zoomed || animating) return;
+        animating = true;
+        float[] t = thumbTransform();
+        bigCover.animate().scaleX(t[0]).scaleY(t[0]).translationX(t[1]).translationY(t[2])
+                .setDuration(280).setInterpolator(new DecelerateInterpolator(1.6f)).start();
+        overlay.animate().alpha(0f).setStartDelay(120).setDuration(200).withEndAction(() -> {
+            overlay.setVisibility(View.GONE);
+            bigCover.setImageDrawable(null);
+            bigShown = null;
+            zoomed = false;
+            animating = false;
+        }).start();
+    }
+
+    /** Échelle et décalage qui ramènent la grande image sur la vignette : {échelle, dx, dy}. */
+    private float[] thumbTransform() {
+        int[] a = new int[2], b = new int[2];
+        coverBox.getLocationInWindow(a);
+        bigCover.setTranslationX(0);
+        bigCover.setTranslationY(0);
+        bigCover.getLocationInWindow(b);
+        float scale = coverBox.getWidth() / (float) Math.max(1, bigCover.getWidth());
+        return new float[]{scale, a[0] - b[0], a[1] - b[1]};
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (zoomed) closeCover();
+        else super.onBackPressed();
     }
 
     private View header() {
         LinearLayout row = Ui.row(this);
+        FrameLayout logo = new FrameLayout(this);
+        logo.setBackground(new Neu(this, p, Neu.RAISED, 12, 3, 6));
+        IconView li = new IconView(this, IconView.LOGO, p.accent);
+        li.setSecondColor(p.text);
+        logo.addView(li, new FrameLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30), Gravity.CENTER));
+        row.addView(logo, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
         LinearLayout titles = Ui.col(this);
         titles.addView(Ui.text(this, "Horamix", 20, p.text, true));
         TextView sub = Ui.text(this, "Lecture aléatoire programmée", 12, p.sub, false);
         titles.addView(sub, Ui.top(this, WRAP, WRAP, 3));
-        row.addView(titles, Ui.weight(1));
+        LinearLayout.LayoutParams tlp = Ui.weight(1);
+        tlp.leftMargin = Ui.dp(this, 12);
+        row.addView(titles, tlp);
 
-        FrameLayout theme = Ui.roundIcon(this, p, p.dark ? IconView.SUN : IconView.MOON, p.sub, p.bg, 44, 20,
-                "Changer de thème");
-        theme.setOnClickListener(v -> {
-            Prefs.setDark(this, !Prefs.dark(this));
-            recreate();
-        });
-        row.addView(theme);
         FrameLayout gear = Ui.roundIcon(this, p, IconView.GEAR, p.sub, p.bg, 44, 20, "Réglages");
-        ((LinearLayout.LayoutParams) gear.getLayoutParams()).leftMargin = Ui.dp(this, 12);
         gear.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
         row.addView(gear);
         return row;
@@ -140,8 +222,9 @@ public class MainActivity extends Activity {
         card.addView(st);
 
         LinearLayout info = Ui.row(this);
-        FrameLayout coverBox = new FrameLayout(this);
+        coverBox = new FrameLayout(this);
         coverBox.setBackground(Neu.inset(this, p, 14));
+        coverBox.setOnClickListener(v -> openCover());
         coverNote = new IconView(this, IconView.NOTE, p.sub);
         coverBox.addView(coverNote, new FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.CENTER));
         coverImg = new ImageView(this);
@@ -191,7 +274,7 @@ public class MainActivity extends Activity {
         ((LinearLayout.LayoutParams) next.getLayoutParams()).leftMargin = Ui.dp(this, 22);
         next.setOnClickListener(v -> PlayerService.send(this, PlayerService.A_NEXT));
         ctrl.addView(next);
-        card.addView(ctrl, Ui.top(this, MATCH, WRAP, 10));
+        card.addView(ctrl, Ui.top(this, MATCH, WRAP, 8));
         return card;
     }
 
@@ -213,38 +296,39 @@ public class MainActivity extends Activity {
         View gap = new View(this);
         timesRow.addView(gap, Ui.lp(Ui.dp(this, 12), 1));
         endValue = timeBox(timesRow, "FIN", false);
-        card.addView(timesRow, Ui.top(this, MATCH, WRAP, 8));
+        card.addView(timesRow, Ui.top(this, MATCH, WRAP, 6));
 
         daysRow = Ui.row(this);
         String[] letters = {"L", "M", "M", "J", "V", "S", "D"};
         for (int i = 0; i < 7; i++) {
             final int idx = i;
             FrameLayout cell = new FrameLayout(this);
-            TextView b = Ui.pill(this, p, letters[i], 20);
+            TextView b = Ui.pill(this, p, letters[i], 17);
+            b.setTextSize(13);
             b.setContentDescription(Schedule.DAY_NAMES[i]);
             b.setOnClickListener(v -> {
                 int d = Prefs.days(this) ^ (1 << idx);
                 Prefs.setDays(this, d);
                 applySchedule();
             });
-            cell.addView(b, new FrameLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40), Gravity.CENTER));
+            cell.addView(b, new FrameLayout.LayoutParams(Ui.dp(this, 34), Ui.dp(this, 34), Gravity.CENTER));
             dayButtons[i] = b;
-            daysRow.addView(cell, new LinearLayout.LayoutParams(0, Ui.dp(this, 44), 1));
+            daysRow.addView(cell, new LinearLayout.LayoutParams(0, Ui.dp(this, 36), 1));
         }
-        card.addView(daysRow, Ui.top(this, MATCH, WRAP, 12));
+        card.addView(daysRow, Ui.top(this, MATCH, WRAP, 10));
         return card;
     }
 
     private TextView timeBox(LinearLayout parent, String label, final boolean isStart) {
-        LinearLayout box = Ui.col(this);
-        Neu bg = Neu.inset(this, p, 14);
-        box.setBackground(bg);
-        box.setPadding(Ui.dp(this, 12), Ui.dp(this, 9), Ui.dp(this, 12), Ui.dp(this, 9));
+        LinearLayout box = Ui.row(this);
+        box.setBackground(Neu.inset(this, p, 14));
+        box.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
         box.setClickable(true);
         box.setFocusable(true);
-        box.addView(Ui.text(this, label, 11, p.sub, true));
-        TextView v = Ui.text(this, "", 26, p.text, true);
-        box.addView(v, Ui.top(this, WRAP, WRAP, 4));
+        box.setMinimumHeight(Ui.dp(this, 44));
+        box.addView(Ui.text(this, label, 11, p.sub, true), Ui.weight(1));
+        TextView v = Ui.text(this, "", 22, p.text, true);
+        box.addView(v);
         box.setOnClickListener(x -> pickTime(isStart));
         parent.addView(box, Ui.weight(1));
         return v;
@@ -385,6 +469,13 @@ public class MainActivity extends Activity {
     }
 
     private void setCover(Bitmap b) {
+        if (zoomed && !animating && b != bigShown) {
+            if (b == null) closeCover();
+            else {
+                bigShown = b;
+                bigCover.setImageBitmap(b);
+            }
+        }
         if (b == shownCover) return;
         shownCover = b;
         if (b == null) {

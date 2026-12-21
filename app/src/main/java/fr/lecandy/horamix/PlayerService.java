@@ -511,7 +511,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
         return null;
     }
 
-    /** Décode une image réduite (environ 300 px) pour ménager la mémoire. */
+    /** Décode une image réduite (environ 720 px, la largeur de l'écran) pour ménager la mémoire. */
     private static Bitmap decode(byte[] data, File file) {
         try {
             BitmapFactory.Options o = new BitmapFactory.Options();
@@ -519,7 +519,7 @@ public class PlayerService extends Service implements MediaPlayer.OnPreparedList
             if (data != null) BitmapFactory.decodeByteArray(data, 0, data.length, o);
             else BitmapFactory.decodeFile(file.getAbsolutePath(), o);
             int s = 1;
-            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 300) s *= 2;
+            while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 720) s *= 2;
             o = new BitmapFactory.Options();
             o.inSampleSize = s;
             return data != null ? BitmapFactory.decodeByteArray(data, 0, data.length, o)
