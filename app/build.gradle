@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'fr.lecandy.horamix'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'fr.lecandy.horamix'
+        minSdk 19
+        targetSdk 28
+        versionCode 1
+        versionName '1.0'
+    }
+
+    // Clé de signature fixe : chaque nouvelle version s'installe par-dessus la précédente
+    // sans perdre les réglages. Clé propre à cette appli perso, sans autre usage.
+    signingConfigs {
+        horamix {
+            storeFile file('horamix.keystore')
+            storePassword 'horamix'
+            keyAlias 'horamix'
+            keyPassword 'horamix'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.horamix
+        }
+        debug {
+            signingConfig signingConfigs.horamix
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
